@@ -1,0 +1,13 @@
+<h1>Create Your Letter</h1>
+
+<form method="POST">
+
+    {% csrf_token %}
+
+    {{ form.as_p }}
+
+    <button type="submit">
+        Save Draft
+    </button>
+
+</form>

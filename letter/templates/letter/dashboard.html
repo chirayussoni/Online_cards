@@ -1,0 +1,35 @@
+<h1>My Letters</h1>
+
+<a href="{% url 'letter:create_letter' %}">
+    Create New Letter
+</a>
+
+<hr>
+
+{% for letter in letters %}
+
+    <div>
+
+        <h3>
+            {{ letter.recipient_name }}
+        </h3>
+
+        <p>
+            Type: {{ letter.get_letter_type_display }}
+        </p>
+
+        <p>
+            Status: {{ letter.get_status_display }}
+        </p>
+
+        <a href="{% url 'letter:edit_letter' letter.pk %}">
+            Edit
+        </a>
+
+    </div>
+
+{% empty %}
+
+    <p>You haven't created any letters yet.</p>
+
+{% endfor %}
