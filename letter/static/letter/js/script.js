@@ -6,6 +6,23 @@ function getCsrfToken() {
   return cookie ? decodeURIComponent(cookie.split('=')[1]) : '';
 }
 
+// Escape user-supplied text before it goes into innerHTML
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+// Escape text but keep bare <span>…</span> tags, used for headline highlighting
+function escapeHtmlAllowSpan(value) {
+  return escapeHtml(value)
+    .replace(/&lt;span&gt;/g, "<span>")
+    .replace(/&lt;\/span&gt;/g, "</span>");
+}
+
 /* ==========================================================================
        ★ EDIT YOUR CUSTOM DETAILS HERE ★
        All your personalized text, photos, songs, and dates can be adjusted below!
@@ -179,12 +196,12 @@ function getCsrfToken() {
       
       const recipientEl = document.getElementById("heroRecipientTitle");
       if (recipientEl && LOVE_LETTER_CONFIG.heroHeadline) {
-        recipientEl.innerHTML = LOVE_LETTER_CONFIG.heroHeadline;
+        recipientEl.innerHTML = escapeHtmlAllowSpan(LOVE_LETTER_CONFIG.heroHeadline);
       }
 
       const taglineEl = document.getElementById("heroTagline");
       if (taglineEl && LOVE_LETTER_CONFIG.heroTagline) {
-        taglineEl.innerHTML = LOVE_LETTER_CONFIG.heroTagline;
+        taglineEl.textContent = LOVE_LETTER_CONFIG.heroTagline;
       }
 
       // Letter elements
@@ -210,7 +227,7 @@ function getCsrfToken() {
       const letterBodyContent = document.getElementById("letterBodyContent");
       if (letterBodyContent && LOVE_LETTER_CONFIG.letter.bodyParagraphs) {
         letterBodyContent.innerHTML = LOVE_LETTER_CONFIG.letter.bodyParagraphs
-          .map(para => `<p>${para}</p>`)
+          .map(para => `<p>${escapeHtml(para)}</p>`)
           .join("");
       }
 
@@ -219,9 +236,10 @@ function getCsrfToken() {
       const mainSongTitle = document.getElementById("mainPlayerSongTitle");
       const mainSongArtist = document.getElementById("mainPlayerSongArtist");
 
-      if (pillSongTitle) pillSongTitle.textContent = LOVE_LETTER_CONFIG.music.title;
-      if (mainSongTitle) mainSongTitle.textContent = LOVE_LETTER_CONFIG.music.title;
-      if (mainSongArtist) mainSongArtist.textContent = LOVE_LETTER_CONFIG.music.artist;
+      const songTitle = LOVE_LETTER_CONFIG.music?.title || "Our Song";
+      if (pillSongTitle) pillSongTitle.textContent = songTitle;
+      if (mainSongTitle) mainSongTitle.textContent = songTitle;
+      if (mainSongArtist) mainSongArtist.textContent = LOVE_LETTER_CONFIG.music?.artist || "";
     }
 
 
@@ -412,58 +430,116 @@ function getCsrfToken() {
     /* ==========================================================================
        5. DAYS TOGETHER / LOVE COUNTER
        ========================================================================== */
+    // Parse "YYYY-MM-DD" (optionally with "THH:MM:SS") as a local date, or null
+    function parseLocalDate(value) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(value || "");
+      if (!m) return null;
+      return new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+    }
+
     function initLoveTimer() {
+      const section = document.getElementById("counterSection");
+      const titleEl = document.getElementById("counterTitle");
+      const subtitleEl = document.getElementById("counterSubtitle");
       const daysEl = document.getElementById("daysCount");
       const hoursEl = document.getElementById("hoursCount");
       const minutesEl = document.getElementById("minutesCount");
       const secondsEl = document.getElementById("secondsCount");
-      const sunrisesEl = document.getElementById("milestoneSunrises");
-      const heartbeatsEl = document.getElementById("milestoneHeartbeats");
+      const pill1Icon = document.getElementById("milestoneSunrisesIcon");
+      const pill1El = document.getElementById("milestoneSunrises");
+      const pill2Icon = document.getElementById("milestoneHeartbeatsIcon");
+      const pill2El = document.getElementById("milestoneHeartbeats");
+      const pill3El = document.getElementById("milestoneThird");
 
-      const startDate = new Date(LOVE_LETTER_CONFIG.anniversaryDate);
+      const setText = (el, text) => { if (el) el.textContent = text; };
+      const letterType = LOVE_LETTER_CONFIG.letterType || "LOVE";
+      const date = parseLocalDate(LOVE_LETTER_CONFIG.anniversaryDate);
 
-      function updateClock() {
-        const now = new Date();
-        const diffMs = now - startDate;
+      // No date (or an apology letter): the counter has nothing to count
+      if (!date || letterType === "SORRY") {
+        if (section) section.style.display = "none";
+        return;
+      }
 
-        if (isNaN(diffMs) || diffMs < 0) {
-          // If anniversary date is in future, calculate countdown
-          const futureDiff = Math.abs(diffMs);
-          const totalSeconds = Math.floor(futureDiff / 1000);
-          const days = Math.floor(totalSeconds / 86400);
-          const hours = Math.floor((totalSeconds % 86400) / 3600);
-          const minutes = Math.floor((totalSeconds % 3600) / 60);
-          const seconds = totalSeconds % 60;
+      const formatDay = d => d.toLocaleDateString(undefined, { day: "numeric", month: "long" });
+      const formatFullDate = d => d.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
 
-          if (daysEl) daysEl.textContent = days;
-          if (hoursEl) hoursEl.textContent = hours;
-          if (minutesEl) minutesEl.textContent = minutes;
-          if (secondsEl) secondsEl.textContent = seconds;
-          return;
-        }
-
-        const totalSeconds = Math.floor(diffMs / 1000);
+      // Show a duration on the four tiles; returns whole days
+      function showDuration(ms) {
+        const totalSeconds = Math.max(0, Math.floor(ms / 1000));
         const days = Math.floor(totalSeconds / 86400);
         const hours = Math.floor((totalSeconds % 86400) / 3600);
         const minutes = Math.floor((totalSeconds % 3600) / 60);
         const seconds = totalSeconds % 60;
-
-        if (daysEl) daysEl.textContent = days.toLocaleString();
-        if (hoursEl) hoursEl.textContent = hours.toString().padStart(2, "0");
-        if (minutesEl) minutesEl.textContent = minutes.toString().padStart(2, "0");
-        if (secondsEl) secondsEl.textContent = seconds.toString().padStart(2, "0");
-
-        if (sunrisesEl) {
-          sunrisesEl.textContent = `${days.toLocaleString()} sunrises waking up in love`;
-        }
-        if (heartbeatsEl) {
-          const approxBeats = Math.floor(days * 24 * 60 * 70); // ~70 bpm
-          heartbeatsEl.textContent = `Approx. ${approxBeats.toLocaleString()} heartbeats shared`;
-        }
+        setText(daysEl, days.toLocaleString());
+        setText(hoursEl, hours.toString().padStart(2, "0"));
+        setText(minutesEl, minutes.toString().padStart(2, "0"));
+        setText(secondsEl, seconds.toString().padStart(2, "0"));
+        return days;
       }
 
-      updateClock();
-      setInterval(updateClock, 1000);
+      function updateBirthday() {
+        const now = new Date();
+        const isToday = now.getMonth() === date.getMonth() && now.getDate() === date.getDate();
+        let next = new Date(now.getFullYear(), date.getMonth(), date.getDate());
+        if (!isToday && next <= now) {
+          next = new Date(now.getFullYear() + 1, date.getMonth(), date.getDate());
+        }
+        // Only show an age when a plausible birth year was entered
+        const age = date.getFullYear() >= 1900 && date < now ? next.getFullYear() - date.getFullYear() : null;
+
+        setText(pill1Icon, "🎂");
+        setText(pill2Icon, "🎈");
+        setText(pill3El, "And many happy returns to come");
+
+        if (isToday) {
+          showDuration(0);
+          setText(titleEl, "Happy Birthday!");
+          setText(subtitleEl, "Today is your day, and I hope it feels as wonderful as you are.");
+          setText(pill1El, age ? `Happy ${age}th birthday!` : "Happy birthday!");
+          setText(pill2El, "Today is all about you");
+          return;
+        }
+
+        const days = showDuration(next - now);
+        setText(titleEl, "Counting Down to Your Birthday");
+        setText(subtitleEl, "Every second until we get to celebrate you.");
+        setText(pill1El, age ? `Turning ${age} on ${formatDay(next)}` : `Your big day: ${formatDay(next)}`);
+        setText(pill2El, days === 0 ? "Less than a day to go!" : `${(days + 1).toLocaleString()} sleeps to go`);
+      }
+
+      function updateSinceOrUntil() {
+        const now = new Date();
+        const diffMs = now - date;
+
+        if (diffMs < 0) {
+          // Date is in the future: count down to it
+          const days = showDuration(-diffMs);
+          setText(titleEl, letterType === "OTHER" ? "Counting Down to Our Special Day" : "Counting Down to Our Day");
+          setText(subtitleEl, `Every second until ${formatFullDate(date)}.`);
+          setText(pill1El, `${(days + 1).toLocaleString()} days to go`);
+          setText(pill2El, `Marked for ${formatFullDate(date)}`);
+          return;
+        }
+
+        const days = showDuration(diffMs);
+        if (letterType === "OTHER") {
+          setText(titleEl, "Since Our Special Day");
+          setText(subtitleEl, `Every second since ${formatFullDate(date)}.`);
+          setText(pill1El, `${days.toLocaleString()} days and counting`);
+          setText(pill2El, `Since ${formatFullDate(date)}`);
+          setText(pill3El, "And many more to come");
+          return;
+        }
+
+        setText(pill1El, `${days.toLocaleString()} sunrises waking up in love`);
+        const approxBeats = Math.floor(days * 24 * 60 * 70); // ~70 bpm
+        setText(pill2El, `Approx. ${approxBeats.toLocaleString()} heartbeats shared`);
+      }
+
+      const update = letterType === "BIRTHDAY" ? updateBirthday : updateSinceOrUntil;
+      update();
+      setInterval(update, 1000);
     }
 
 
@@ -500,8 +576,8 @@ function getCsrfToken() {
           fallback.className = "polaroid-fallback";
           fallback.innerHTML = `
             <div class="polaroid-fallback-icon">📷</div>
-            <div class="polaroid-fallback-text">${photo.caption || "A Sweet Memory"}</div>
-            <div class="polaroid-fallback-hint">Add photo to: <code>${photo.url}</code></div>
+            <div class="polaroid-fallback-text">${escapeHtml(photo.caption || "A Sweet Memory")}</div>
+            <div class="polaroid-fallback-hint">Add photo to: <code>${escapeHtml(photo.url)}</code></div>
           `;
           imgWrapper.appendChild(fallback);
         };
@@ -511,8 +587,8 @@ function getCsrfToken() {
         const captionDiv = document.createElement("div");
         captionDiv.className = "polaroid-caption";
         captionDiv.innerHTML = `
-          <div class="polaroid-caption-text">${photo.caption || "Special Moment"}</div>
-          ${photo.date ? `<div class="polaroid-caption-date">${photo.date}</div>` : ""}
+          <div class="polaroid-caption-text">${escapeHtml(photo.caption || "Special Moment")}</div>
+          ${photo.date ? `<div class="polaroid-caption-date">${escapeHtml(photo.date)}</div>` : ""}
         `;
 
         card.appendChild(imgWrapper);
@@ -784,8 +860,14 @@ function getCsrfToken() {
    function initVideoPlayer() {
     const video = document.getElementById("coreVideoPlayer");
     const videoFallback = document.getElementById("videoFallbackCard");
+    const videoCard = document.getElementById("videoCard");
+    const videoCardTitle = document.getElementById("videoCardTitle");
 
     if (!video) return;
+
+    if (videoCardTitle && LOVE_LETTER_CONFIG.video?.title) {
+        videoCardTitle.textContent = LOVE_LETTER_CONFIG.video.title;
+    }
 
     const videoUrl = LOVE_LETTER_CONFIG.video?.url;
 
@@ -797,6 +879,16 @@ function getCsrfToken() {
             videoFallback.style.display = "none";
         }
 
+    } else if (videoCard) {
+        // Shared letter without a video: hide the card and let the audio card fill the row
+        videoCard.style.display = "none";
+        const grid = videoCard.parentElement;
+        if (grid) {
+            grid.style.gridTemplateColumns = "1fr";
+            grid.style.maxWidth = "560px";
+            grid.style.marginInline = "auto";
+        }
+
     } else {
         video.style.display = "none";
 
@@ -804,10 +896,6 @@ function getCsrfToken() {
             videoFallback.style.display = "flex";
         }
     }
-
-    // IMPORTANT:
-    // No video upload functionality here.
-    // Video uploads belong to the sender dashboard.
 }
 
 
@@ -826,12 +914,12 @@ function getCsrfToken() {
         flipCard.innerHTML = `
           <div class="flip-card-inner">
             <div class="flip-card-front">
-              <div class="flip-card-icon">${reason.icon}</div>
-              <h4 class="flip-card-title">${reason.title}</h4>
+              <div class="flip-card-icon">${escapeHtml(reason.icon)}</div>
+              <h4 class="flip-card-title">${escapeHtml(reason.title)}</h4>
               <span class="flip-card-prompt">Tap to Reveal ♥</span>
             </div>
             <div class="flip-card-back">
-              <p>"${reason.description}"</p>
+              <p>"${escapeHtml(reason.description)}"</p>
             </div>
           </div>
         `;

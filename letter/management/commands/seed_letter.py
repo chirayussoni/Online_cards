@@ -1,5 +1,5 @@
 ﻿from django.core.management.base import BaseCommand
-from letter.views import ensure_seed_data, DEFAULT_PHOTOS, DEFAULT_REASONS
+from letter.seed_data import ensure_seed_data
 from letter.models import LoveLetterConfig, Photo, ReasonWhyILoveYou
 
 class Command(BaseCommand):

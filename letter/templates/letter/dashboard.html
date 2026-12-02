@@ -1,35 +1,46 @@
-<h1>My Letters</h1>
+{% extends "letter/base_app.html" %}
 
-<a href="{% url 'letter:create_letter' %}">
-    Create New Letter
-</a>
+{% block title %}My Letters{% endblock %}
 
-<hr>
+{% block content %}
+<div class="row" style="justify-content: space-between; margin-bottom: 1rem;">
+  <h1 style="margin: 0;">My Letters</h1>
+  <a class="btn" href="{% url 'letter:create_letter' %}">+ New Letter</a>
+</div>
 
 {% for letter in letters %}
+  <div class="card">
+    <h3 style="margin: 0 0 0.25rem;">For {{ letter.recipient_name }}</h3>
+    <p class="muted" style="margin: 0 0 0.75rem;">
+      {{ letter.get_letter_type_display }} · {{ letter.get_status_display }} · ♥ {{ letter.heart_count }}
+    </p>
 
-    <div>
+    {% if letter.status == "PUBLISHED" %}
+      <p style="margin: 0 0 0.75rem;">
+        Share link: <code>{{ request.scheme }}://{{ request.get_host }}{{ letter.get_absolute_url }}</code>
+      </p>
+    {% endif %}
 
-        <h3>
-            {{ letter.recipient_name }}
-        </h3>
-
-        <p>
-            Type: {{ letter.get_letter_type_display }}
-        </p>
-
-        <p>
-            Status: {{ letter.get_status_display }}
-        </p>
-
-        <a href="{% url 'letter:edit_letter' letter.pk %}">
-            Edit
-        </a>
-
+    <div class="row">
+      <a class="btn btn-plain" href="{% url 'letter:edit_letter' letter.pk %}">Edit</a>
+      <a class="btn btn-plain" href="{{ letter.get_absolute_url }}" target="_blank" rel="noopener">
+        {% if letter.status == "PUBLISHED" %}View{% else %}Preview{% endif %}
+      </a>
+      <form class="inline-form" method="post" action="{% url 'letter:toggle_publish' letter.pk %}">
+        {% csrf_token %}
+        <button type="submit">{% if letter.status == "PUBLISHED" %}Unpublish{% else %}Publish{% endif %}</button>
+      </form>
+      <form class="inline-form" method="post" action="{% url 'letter:delete_letter' letter.pk %}"
+            onsubmit="return confirm('Delete this letter and all its files? This cannot be undone.');">
+        {% csrf_token %}
+        <button type="submit" class="btn-danger">Delete</button>
+      </form>
     </div>
-
+  </div>
 {% empty %}
-
+  <div class="card">
     <p>You haven't created any letters yet.</p>
-
+    <a class="btn" href="{% url 'letter:create_letter' %}">Write your first letter</a>
+  </div>
 {% endfor %}
+{% endblock %}

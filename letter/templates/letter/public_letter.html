@@ -15,6 +15,12 @@
   <link rel="stylesheet" href="{% static 'letter/css/style.css' %}">
 </head>
 <body>
+  {% if is_preview %}
+  <div style="position:fixed;bottom:0;left:0;right:0;z-index:9999;padding:0.6rem 1rem;text-align:center;background:#3a2a2e;color:#fff;font:500 0.9rem/1.4 'Plus Jakarta Sans',sans-serif;">
+    Draft preview: only you can see this page. Publish it from your
+    <a href="{% url 'letter:dashboard' %}" style="color:#ffc1cf;">dashboard</a> to share the link.
+  </div>
+  {% endif %}
 
   <!-- ==========================================================================
        AMBIENT BACKGROUND CANVAS (Floating Hearts & Blossom Petals)
@@ -148,9 +154,9 @@
          ========================================================================== -->
     <section class="timer-section reveal-section" id="counterSection">
       <div class="container">
-        <h2 class="section-title">Our Journey in Time</h2>
+        <h2 class="section-title" id="counterTitle">Our Journey in Time</h2>
         <div class="section-divider"><span>♥</span></div>
-        <p class="section-subtitle">
+        <p class="section-subtitle" id="counterSubtitle">
           Every second counting how long you've made my world infinitely brighter.
         </p>
 
@@ -175,16 +181,16 @@
 
         <div class="timer-milestones">
           <div class="milestone-pill">
-            <span class="icon">✨</span>
+            <span class="icon" id="milestoneSunrisesIcon">✨</span>
             <span id="milestoneSunrises">Counting our shared sunrises</span>
           </div>
           <div class="milestone-pill">
-            <span class="icon">💓</span>
+            <span class="icon" id="milestoneHeartbeatsIcon">💓</span>
             <span id="milestoneHeartbeats">Over a million shared heartbeats</span>
           </div>
           <div class="milestone-pill">
             <span class="icon">🌹</span>
-            <span>And countless more memories to come</span>
+            <span id="milestoneThird">And countless more memories to come</span>
           </div>
         </div>
       </div>
@@ -277,12 +283,12 @@
           </div>
 
           <!-- Video Player Card -->
-          <div class="media-card">
+          <div class="media-card" id="videoCard">
             <h3 class="media-card-title">
-              <span>🎬</span> A Glimpse of Us
+              <span>🎬</span> <span id="videoCardTitle">A Glimpse of Us</span>
             </h3>
             <p class="media-card-desc">
-              A video keepsake of our journey together, or select a video from your device.
+              A little video keepsake, just for you.
             </p>
 
             <div class="video-container" id="videoContainer">
@@ -387,16 +393,13 @@
 
   <!-- ==========================================================================
        JAVASCRIPT: CONFIGURATION & LOGIC
-       ========================================================================== */
+       ========================================================================== -->
   {{ config_dict|json_script:"love-letter-config" }}
-
-<script>
+  <script>
     window.DJANGO_LOVE_LETTER_CONFIG = JSON.parse(
-        document.getElementById("love-letter-config").textContent
+      document.getElementById("love-letter-config").textContent
     );
-</script>
-
-<script src="{% static 'letter/js/script.js' %}"></script>
+  </script>
   <script src="{% static 'letter/js/script.js' %}"></script>
 </body>
 </html>

@@ -1,28 +1,16 @@
-<!DOCTYPE html>
-<html>
-<head>
-    <title>Login</title>
-</head>
+{% extends "letter/base_app.html" %}
 
-<body>
+{% block title %}Log In{% endblock %}
 
-    <h1>Login</h1>
-
-    <form method="POST">
-
-        {% csrf_token %}
-
-        {{ form.as_p }}
-
-        <button type="submit">
-            Login
-        </button>
-
-    </form>
-
-    <a href="{% url 'letter:register' %}">
-        Create an account
-    </a>
-
-</body>
-</html>
+{% block content %}
+<div class="card">
+  <h1 style="margin-top: 0;">Log In</h1>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <input type="hidden" name="next" value="{{ next }}">
+    <button type="submit">Log In</button>
+  </form>
+  <p><a href="{% url 'letter:register' %}">Create an account</a></p>
+</div>
+{% endblock %}

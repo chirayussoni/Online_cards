@@ -387,9 +387,12 @@
 
   <!-- ==========================================================================
        JAVASCRIPT: CONFIGURATION & LOGIC
-       ========================================================================== */
+       ========================================================================== -->
+  {{ config_dict|json_script:"love-letter-config" }}
   <script>
-    window.DJANGO_LOVE_LETTER_CONFIG = {{ config_json|safe }};
+    window.DJANGO_LOVE_LETTER_CONFIG = JSON.parse(
+      document.getElementById("love-letter-config").textContent
+    );
   </script>
   <script src="{% static 'letter/js/script.js' %}"></script>
 </body>

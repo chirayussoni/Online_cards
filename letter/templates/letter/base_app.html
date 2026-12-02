@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Online Cards{% endblock %}</title>
+  <style>
+    :root { --ink: #3a2a2e; --muted: #7a6468; --accent: #c2185b; --line: #ead9dc; --bg: #fdf7f8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); line-height: 1.5; }
+    header { display: flex; justify-content: space-between; align-items: center; padding: 0.9rem 1.25rem; border-bottom: 1px solid var(--line); background: #fff; }
+    header a.brand { font-weight: 700; color: var(--accent); text-decoration: none; }
+    header nav { display: flex; gap: 0.75rem; align-items: center; }
+    main { max-width: 760px; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+    a { color: var(--accent); }
+    button, .btn { font: inherit; padding: 0.45rem 0.9rem; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; text-decoration: none; display: inline-block; }
+    .btn-plain { background: #fff; color: var(--accent); }
+    .btn-danger { background: #fff; color: #b00020; border-color: #b00020; }
+    .link-btn { background: none; border: none; color: var(--accent); padding: 0; text-decoration: underline; }
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1rem; }
+    .messages { list-style: none; padding: 0; }
+    .messages li { background: #e8f5e9; border: 1px solid #c8e6c9; padding: 0.6rem 0.9rem; border-radius: 6px; margin-bottom: 0.5rem; }
+    form p { margin: 0 0 0.9rem; }
+    label { display: block; font-weight: 600; margin-bottom: 0.2rem; }
+    input[type=text], input[type=email], input[type=password], input[type=date], input[type=number], select, textarea { width: 100%; padding: 0.45rem 0.6rem; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+    .helptext, .muted { color: var(--muted); font-size: 0.875rem; }
+    .errorlist { color: #b00020; margin: 0.25rem 0; padding-left: 1rem; }
+    .inline-form { display: inline; }
+    .row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+    code { background: #f4eaec; padding: 0.1rem 0.35rem; border-radius: 4px; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="brand" href="{% if user.is_authenticated %}{% url 'letter:dashboard' %}{% else %}{% url 'letter:login' %}{% endif %}">💌 Online Cards</a>
+    <nav>
+      {% if user.is_authenticated %}
+        <span class="muted">{{ user.username }}</span>
+        <form class="inline-form" method="post" action="{% url 'letter:logout' %}">
+          {% csrf_token %}
+          <button type="submit" class="link-btn">Log out</button>
+        </form>
+      {% else %}
+        <a href="{% url 'letter:login' %}">Log in</a>
+        <a href="{% url 'letter:register' %}">Sign up</a>
+      {% endif %}
+    </nav>
+  </header>
+  <main>
+    {% if messages %}
+      <ul class="messages">
+        {% for message in messages %}<li>{{ message }}</li>{% endfor %}
+      </ul>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>
