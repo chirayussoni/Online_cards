@@ -6,9 +6,9 @@ from . import views
 app_name = "letter"
 
 urlpatterns = [
-    # Legacy single-letter site
+    # Landing page and sample letter
     path("", views.index, name="index"),
-    path("api/heart-click/", views.api_heart_click, name="api_heart_click"),
+    path("demo/", views.demo, name="demo"),
 
     # Accounts
     path("register/", views.register_view, name="register"),

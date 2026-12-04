@@ -1,135 +1,99 @@
 {% extends "letter/base_app.html" %}
+{% load static %}
 
-{% block title %}{% if letter %}Edit Letter{% else %}New Letter{% endif %}{% endblock %}
+{% block title %}{% if letter %}Edit letter{% else %}New letter{% endif %} — Online Cards{% endblock %}
 
 {% block content %}
-<p><a href="{% url 'letter:dashboard' %}">← Back to my letters</a></p>
-<h1>{% if letter %}Edit Your Letter{% else %}Create Your Letter{% endif %}</h1>
+<div class="stack-lg">
+  <div class="page-head" style="margin-bottom: 0;">
+    <h1 class="page-title">{% if letter %}Edit letter{% else %}New letter{% endif %}</h1>
+    {% if letter %}
+      <a class="btn btn-outline" href="{{ letter.get_absolute_url }}" target="_blank" rel="noopener">
+        {% if letter.status == "PUBLISHED" %}View{% else %}Preview{% endif %}
+      </a>
+    {% else %}
+      <a class="btn btn-outline" href="{% url 'letter:dashboard' %}">Cancel</a>
+    {% endif %}
+  </div>
 
-{% if letter %}
-  <p class="muted">
-    Status: {{ letter.get_status_display }} ·
-    <a href="{{ letter.get_absolute_url }}" target="_blank" rel="noopener">
-      {% if letter.status == "PUBLISHED" %}View public page{% else %}Preview{% endif %}
-    </a>
-  </p>
-{% endif %}
+  {% if letter %}
+    <section class="card stack">
+      <h2 class="card-title" style="font-size: 1.125rem;">Photos, music &amp; video</h2>
+      <p class="muted">Every photo and video appears in the Memories collage near the end of the letter (videos play silently there; tapping one plays it with sound). The first song plays as background music.</p>
 
-<form method="post">
-  {% csrf_token %}
+      {% if media_items %}
+        <ul class="media-list">
+          {% for item in media_items %}
+            <li class="media-item">
+              {% if item.media_type == "PHOTO" %}
+                <img class="media-thumb" src="{{ item.file.url }}" alt="{{ item.caption }}" loading="lazy">
+              {% elif item.media_type == "AUDIO" %}
+                <span class="media-icon" aria-hidden="true">🎵</span>
+              {% else %}
+                <span class="media-icon" aria-hidden="true">🎬</span>
+              {% endif %}
+              <div style="min-width: 0;">
+                <p class="media-name">{% if item.caption %}{{ item.caption }}{% else %}{{ item.filename }}{% endif %}</p>
+                <p class="help">{% if item.media_type == "AUDIO" %}Song{% else %}{{ item.get_media_type_display }}{% endif %}{% if item.date %} · {{ item.date }}{% endif %}</p>
+              </div>
+              <form method="post" action="{% url 'letter:delete_letter_media' letter.pk item.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-ghost btn-sm btn-danger-text">Remove</button>
+              </form>
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
 
-  {{ form.non_field_errors }}
-  {% for title, fields in form.fieldsets %}
-    <div class="card">
-      <h2 style="margin-top: 0;">{{ title }}</h2>
-      {% for field in fields %}
-        <p id="field-{{ field.name }}">
-          {{ field.label_tag }}
-          {{ field }}
-          {% if field.help_text %}<span class="helptext" id="help-{{ field.name }}">{{ field.help_text }}</span>{% endif %}
-          {{ field.errors }}
-        </p>
-      {% endfor %}
-    </div>
-  {% endfor %}
+      <form id="mediaUploadForm" class="media-form" method="post" enctype="multipart/form-data"
+            action="{% url 'letter:upload_letter_media' letter.pk %}">
+        {% csrf_token %}
+        {% for field in media_form %}{% include "letter/_field.html" %}{% endfor %}
+        <div class="submit-cell">
+          <button type="submit" class="btn">Upload</button>
+          <span id="mediaUploadStatus" class="muted" aria-live="polite"></span>
+        </div>
+      </form>
+      <p class="help">Photos up to 10 MB (.jpg .png .webp), songs up to 20 MB (.mp3 .wav .m4a .ogg), videos up to 100 MB (.mp4 .webm .mov).</p>
+    </section>
+  {% endif %}
 
-  <div class="card">
-    <h2 style="margin-top: 0;">Reasons (flip cards)</h2>
-    <p class="muted">Each reason becomes a card the reader can flip. Leave rows empty to skip them.</p>
-    {{ formset.management_form }}
-    {{ formset.non_form_errors }}
-    {% for reason_form in formset %}
-      <fieldset style="border: 1px solid var(--line); border-radius: 6px; margin-bottom: 0.75rem;">
-        {{ reason_form.as_p }}
+  <form method="post" id="letterForm" class="stack-lg">
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="card errorlist">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+
+    {% for title, fields in form.fieldsets %}
+      <fieldset class="card">
+        <legend>{{ title }}</legend>
+        {% for field in fields %}{% include "letter/_field.html" %}{% endfor %}
       </fieldset>
     {% endfor %}
-  </div>
 
-  <button type="submit">{% if letter %}Save Changes{% else %}Save Draft{% endif %}</button>
-</form>
+    <fieldset class="card">
+      <legend>Reasons (flip cards)</legend>
+      {{ form.reasons_json }}{{ form.reasons_json.errors }}
+      <div class="stack" data-list="reasons" data-input="{{ form.reasons_json.auto_id }}"></div>
+    </fieldset>
 
-<script>
-  // Adapt the "Special date" field to the chosen letter type.
-  (function () {
-    const DATE_FIELD_BY_TYPE = {
-      LOVE: { label: "Date you got together", help: "Optional. Shows a live \"time together\" counter on the letter." },
-      ANNIVERSARY: { label: "Anniversary date", help: "Optional. Shows a live \"time together\" counter on the letter." },
-      BIRTHDAY: { label: "Their birthday", help: "Optional. Shows a countdown to their next birthday (and the age they're turning, if you include the real year)." },
-      SORRY: null,
-      OTHER: { label: "Special date", help: "Optional. Shows a live counter since this date (or a countdown if it's in the future)." },
-    };
-    const typeSelect = document.getElementById("id_letter_type");
-    const row = document.getElementById("field-anniversary_date");
-    if (!typeSelect || !row) return;
-    const label = row.querySelector("label");
-    const help = document.getElementById("help-anniversary_date");
+    <fieldset class="card">
+      <legend>Our story (timeline)</legend>
+      {{ form.timeline_json }}{{ form.timeline_json.errors }}
+      <div class="stack" data-list="timeline" data-input="{{ form.timeline_json.auto_id }}"></div>
+    </fieldset>
 
-    function update() {
-      const config = DATE_FIELD_BY_TYPE[typeSelect.value];
-      row.style.display = config ? "" : "none";
-      if (!config) return;
-      if (label) label.textContent = config.label + ":";
-      if (help) help.textContent = config.help;
-    }
-    typeSelect.addEventListener("change", update);
-    update();
-  })();
-</script>
+    <fieldset class="card">
+      <legend>Questions &amp; answers</legend>
+      {{ form.questions_json }}{{ form.questions_json.errors }}
+      <div class="stack" data-list="questions" data-input="{{ form.questions_json.auto_id }}"></div>
+    </fieldset>
 
-{% if letter %}
-  <div class="card" style="margin-top: 1.5rem;">
-    <h2 style="margin-top: 0;">Photos, Music &amp; Video</h2>
-    <p class="muted">
-      Photos: .jpg .jpeg .png .webp (max 10 MB) · Audio: .mp3 .wav .m4a .ogg (max 20 MB) ·
-      Video: .mp4 .webm .mov (max 100 MB). The letter plays the first audio and first video you upload.
-    </p>
+    <div>
+      <button type="submit" class="btn btn-lg">{% if letter %}Save changes{% else %}Create letter{% endif %}</button>
+    </div>
+  </form>
+</div>
+{% endblock %}
 
-    {% for item in media_items %}
-      <div class="row" style="justify-content: space-between; border-bottom: 1px solid var(--line); padding: 0.4rem 0;">
-        <span>
-          <strong>{{ item.get_media_type_display }}</strong>
-          <a href="{{ item.file.url }}" target="_blank" rel="noopener">{{ item.file.name|cut:"letters/" }}</a>
-          {% if item.caption %}<span class="muted">· {{ item.caption }}</span>{% endif %}
-        </span>
-        <form class="inline-form" method="post" action="{% url 'letter:delete_letter_media' letter.pk item.pk %}">
-          {% csrf_token %}
-          <button type="submit" class="btn-danger">Remove</button>
-        </form>
-      </div>
-    {% empty %}
-      <p>No files uploaded yet.</p>
-    {% endfor %}
-
-    <form id="mediaUploadForm" method="post" enctype="multipart/form-data"
-          action="{% url 'letter:upload_letter_media' letter.pk %}" style="margin-top: 1rem;">
-      {% csrf_token %}
-      {{ media_form.as_p }}
-      <button type="submit">Upload</button>
-      <span id="mediaUploadStatus" class="muted"></span>
-    </form>
-  </div>
-
-  <script>
-    // The upload endpoint returns JSON, so submit via fetch and reload on success.
-    document.getElementById("mediaUploadForm").addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const form = event.currentTarget;
-      const status = document.getElementById("mediaUploadStatus");
-      status.textContent = "Uploading…";
-      try {
-        const response = await fetch(form.action, { method: "POST", body: new FormData(form) });
-        const data = await response.json();
-        if (response.ok) {
-          window.location.reload();
-          return;
-        }
-        status.textContent = typeof data.error === "string"
-          ? data.error
-          : Object.values(data.error || {}).flat().join(" ") || "Upload failed.";
-      } catch (err) {
-        status.textContent = "Upload failed. Please try again.";
-      }
-    });
-  </script>
-{% endif %}
+{% block scripts %}
+<script src="{% static 'letter/js/editor.js' %}"></script>
 {% endblock %}

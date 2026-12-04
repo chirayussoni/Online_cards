@@ -1,0 +1,29 @@
+{% extends "letter/base_app.html" %}
+
+{% block title %}Online Cards — Letters to share{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <p class="hero-kicker">♥ Written especially for them</p>
+  <h1 class="hero-title">
+    Say it in a letter they'll <span class="font-script text-primary">never forget</span>
+  </h1>
+  <p class="hero-sub">
+    Love, sorry, birthday or anniversary: write it, add your photos and song, and send one link.
+  </p>
+  <div class="hero-actions">
+    <a class="btn btn-lg btn-pill" href="{% if user.is_authenticated %}{% url 'letter:create_letter' %}{% else %}{% url 'letter:register' %}{% endif %}">Write a letter</a>
+    <a class="btn btn-lg btn-pill btn-outline" href="{% url 'letter:demo' %}">See an example</a>
+  </div>
+</section>
+
+<section class="features">
+  {% for feature in features %}
+    <div class="feature">
+      <div class="feature-icon">{{ feature.icon }}</div>
+      <h2>{{ feature.title }}</h2>
+      <p>{{ feature.text }}</p>
+    </div>
+  {% endfor %}
+</section>
+{% endblock %}

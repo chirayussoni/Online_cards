@@ -3,7 +3,9 @@ from .models import (
     HeartClickCount,
     Letter,
     LetterMedia,
+    LetterQuestion,
     LetterReason,
+    LetterTimelineEvent,
     LoveLetterConfig,
     Photo,
     ReasonWhyILoveYou,
@@ -57,13 +59,23 @@ class LetterReasonInline(admin.TabularInline):
     extra = 0
 
 
+class LetterTimelineInline(admin.TabularInline):
+    model = LetterTimelineEvent
+    extra = 0
+
+
+class LetterQuestionInline(admin.StackedInline):
+    model = LetterQuestion
+    extra = 0
+
+
 @admin.register(Letter)
 class LetterAdmin(admin.ModelAdmin):
     list_display = ("__str__", "owner", "letter_type", "status", "heart_count", "created_at")
     list_filter = ("status", "letter_type")
     search_fields = ("sender_name", "recipient_name", "letter_title", "owner__username", "slug")
     readonly_fields = ("slug", "created_at", "updated_at", "published_at")
-    inlines = [LetterReasonInline, LetterMediaInline]
+    inlines = [LetterReasonInline, LetterTimelineInline, LetterQuestionInline, LetterMediaInline]
 
 
 @admin.register(LetterMedia)

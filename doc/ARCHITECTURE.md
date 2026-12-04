@@ -2,35 +2,25 @@
 
 ## Overview
 
-One Django project (`love_project`) with one app (`letter`). The server renders a single HTML page per letter and embeds the letter's data as JSON. `script.js` reads that JSON and builds the interactive parts (gallery, flip cards, counter, audio, hearts). There is no SPA and no REST framework. The only XHR calls are the heart-click POST and the media upload POST.
+One Django project (`love_project`) with one app (`letter`). The server renders HTML pages. The receiver's letter page embeds the letter's data as JSON, and `journey.js` builds the step-by-step journey from it in the browser. There is no SPA framework and no REST framework. The only background requests are the heart-tap POST and the media upload POST.
 
-Two systems live side by side.
+How it fits together:
 
-### 1. Legacy single-letter system
+- **Senders** register, then write letters in the editor (`/letters/new/`, `/letters/<pk>/edit/`). They upload photos, a song and a video, and publish from the dashboard.
+- **Receivers** open `/love/<slug>/` and go through the journey. The slug is a random 32-hex-char ID.
+- **Visitors** see a landing page at `/` and can try a sample journey at `/demo/`.
 
-- One site-wide letter, edited in Django Admin.
-- Models: `LoveLetterConfig` (singleton, `id=1`), `Photo`, `ReasonWhyILoveYou`, `HeartClickCount` (singleton).
-- View: `index` at `/`. It calls `ensure_seed_data()` (in `letter/seed_data.py`), which creates default photos and reasons on first visit.
-- Heart API: `api_heart_click` at `/api/heart-click/` (GET returns the count; POST increments it).
-- Template: `letter/index.html`.
-
-### 2. Multi-user letter platform
-
-- Users register and log in, then create letters on a dashboard. Each letter has a random 32-hex-char `slug` for its public URL.
-- Models: `Letter` (FK to `User`), `LetterMedia` (photo, audio, or video files for a letter), `LetterReason` (flip cards for a letter).
-- Views: `register_view`, `dashboard`, `create_letter`, `edit_letter` (letter form plus `LetterReasonFormSet` plus media list and upload), `toggle_publish`, `delete_letter`, `upload_letter_media`, `delete_letter_media`, `public_letter`, `heart_click`. Routes are listed in [API_REFERENCE.md](API_REFERENCE.md).
-- Lifecycle: new letters are saved as `DRAFT`, and you land in the editor. Publish/Unpublish on the dashboard toggles `status` and sets `published_at` the first time. Only `PUBLISHED` letters are public. The owner can preview a draft at its public URL, and the page shows a "Draft preview" banner.
-- Templates: `letter/public_letter.html` (the letter design) and app pages that extend `letter/base_app.html`.
-
-`db_backup_before_phase1.sqlite3` is the snapshot taken before this phase began.
+The UI came from a Lovable rebuild (React + Supabase) and was ported back into Django. Supabase, its auth and storage, and the React toolchain were **not** brought over. Auth, storage and data stay in Django.
 
 ## Data model
 
 ```
-auth.User 1───* Letter 1───* LetterMedia   (media_type: PHOTO | AUDIO | VIDEO)
-                       1───* LetterReason
+auth.User 1───* Letter 1───* LetterMedia          (media_type: PHOTO | AUDIO | VIDEO)
+                       1───* LetterReason          (flip cards)
+                       1───* LetterTimelineEvent   ("Our Story" step)
+                       1───* LetterQuestion        (Q&A step)
 
-Legacy (no relations):
+Legacy, no longer used by any page:
 LoveLetterConfig (singleton)   Photo   ReasonWhyILoveYou   HeartClickCount (singleton)
 ```
 
@@ -39,41 +29,51 @@ LoveLetterConfig (singleton)   Photo   ReasonWhyILoveYou   HeartClickCount (sing
 |---|---|
 | `owner` | FK User, `related_name="letters"`, cascade |
 | `slug` | `uuid4().hex`, unique, not editable. Used in `/love/<slug>/` |
-| `letter_type` | LOVE, SORRY, BIRTHDAY, ANNIVERSARY, OTHER. Sent to the page as `letterType`; currently changes the date field on the form and the counter section only (see FRONTEND.md). The rest of the page is still love-themed for every type |
+| `letter_type` | LOVE, SORRY, BIRTHDAY, ANNIVERSARY, OTHER. Controls the date-field label, whether the love/forgive question appears, and how the final-screen counter behaves |
 | `status` | DRAFT (default) or PUBLISHED |
 | `sender_name`, `recipient_name` | required |
-| `anniversary_date` | `DateField`, optional. Labelled "Special date" in the form. It is the relationship start date, anniversary, or birthday, depending on `letter_type` |
-| `site_title`, `hero_headline`, `hero_tagline` | hero section |
-| `letter_title`, `letter_date`, `salutation`, `body_paragraphs`, `closing`, `signature` | letter body. Paragraphs are separated by a blank line (`get_paragraphs()`) |
-| `music_title`, `music_artist`, `video_title` | text shown on the music player and as the video card heading; the files themselves are `LetterMedia` rows |
-| `template_key` | default `"classic"`, **not used anywhere yet** (reserved for future themes) |
+| `anniversary_date` | `DateField`, optional. "Special date": relationship start, anniversary, or birthday depending on type |
+| `site_title` | browser tab title |
+| `welcome_heading`, `welcome_intro` | first screen; heading defaults to "Hello, <recipient>" |
+| `letter_title`, `letter_date`, `salutation`, `body_paragraphs`, `closing`, `signature` | the letter. Paragraphs are separated by a blank line (`get_paragraphs()`) |
+| `heart_target` | taps needed in the heart challenge, 1–100 (validated), default 12 |
+| `final_heading`, `final_message` | last screen; heading defaults to "You Are My Forever" |
+| `music_title`, `music_artist` | labels for the music pill; the song file is the first AUDIO `LetterMedia` |
+| `video_title` | shown in the editor as **Memories heading**: the title of the Memories card and collage (the column name is historical) |
+| `hero_headline`, `hero_tagline` | from the old long-scroll page; **no longer shown or edited** (kept so no data is lost) |
+| `template_key` | default `"classic"`, unused (reserved for themes) |
 | `heart_count` | per-letter heart counter |
 | `created_at`, `updated_at`, `published_at` | `published_at` is set the first time the letter is published |
 
 Default ordering: `-created_at`.
 
-### `LetterMedia`
-`letter` FK (`related_name="media"`), `media_type`, `file` (stored at `letters/<letter_id>/<media_type>/<filename>`), `caption`, `date`, `order`, `uploaded_at`. Ordered by `order, id`. `public_letter` uses every PHOTO, the first AUDIO, and the first VIDEO.
+### Related rows
+- **`LetterMedia`**: `media_type`, `file` (stored at `letters/<letter_id>/<media_type>/<filename>`), `caption`, `date`, `order`, `uploaded_at`. The journey plays the first AUDIO as background music and shows every PHOTO and VIDEO in the Memories collage.
+- **`LetterReason`**: `icon` (default ✨), `title`, `description` (optional), `order`.
+- **`LetterTimelineEvent`**: `icon` (default 💞), `date_label` (free text such as "June 2023"), `title`, `description`, `order`.
+- **`LetterQuestion`**: `question`, `options` (JSON list of strings), `is_quiz`, `correct_index` (index into `options`, quizzes only), `correct_feedback`, `wrong_feedback`, `order`.
 
-### `LetterReason`
-`letter` FK (`related_name="reasons"`), `icon` (emoji, default ✨), `title`, `description`, `order`.
+All four are ordered by `order, id`. The editor rewrites reasons, timeline events and questions wholesale on each save (`LetterForm.save_lists`).
 
-### Legacy models
-`LoveLetterConfig` mirrors the `Letter` text fields and adds `music_file`/`music_url` and `video_file`/`video_url`. `get_music_src()` and `get_video_src()` prefer the uploaded file over the URL. `Photo` has `image_file` or `image_url`. Seeded photos point to `photos/memory1.jpg`…`memory6.jpg`, which don't exist, so the frontend shows its gradient placeholder cards instead.
+## Request lifecycle (receiver)
 
-## Request lifecycle (public letter)
+1. `GET /love/<slug>/` → `public_letter` looks up the letter by slug. It returns 404 unless the letter is PUBLISHED or the viewer is its owner, in which case it shows a draft preview with a banner.
+2. `build_journey_config(letter)` gathers the letter, media, reasons, timeline and questions into one dict ([FRONTEND.md](FRONTEND.md) documents the shape). Published letters also get `heartUrl`.
+3. `journey.html` outputs it with `{{ config_dict|json_script:"journey-config" }}`, and `journey.js` runs the steps.
+4. Each tap in the heart challenge sends `POST /love/<slug>/heart/` with the CSRF token. The server increments `heart_count` atomically.
 
-1. `GET /love/<slug>/` → `public_letter` looks up the letter by slug. It returns 404 unless the letter is PUBLISHED or the viewer is its owner (draft preview).
-2. The view builds `config_dict` (see [FRONTEND.md](FRONTEND.md) for its shape) from the letter, its media, and its reasons.
-3. The template outputs the dict with `{{ config_dict|json_script:"love-letter-config" }}`. An inline script assigns it to `window.DJANGO_LOVE_LETTER_CONFIG`.
-4. `script.js` merges in fallback defaults and renders each section.
-5. A click on the heart button sends `POST config.heartUrl` (`/love/<slug>/heart/`) with the `X-CSRFToken` header. The server increments the count atomically and returns `{count, milestone}`.
+`/demo/` renders the same template with `seed_data.DEMO_LETTER` and no `heartUrl`.
 
-The legacy `index` view follows the same steps using its singleton models, with `heartUrl` pointing to `/api/heart-click/`.
+## Request lifecycle (sender)
+
+1. `GET /letters/new/` or `/letters/<pk>/edit/` renders `LetterForm` grouped by `FIELDSETS`. On edit it also shows the media manager.
+2. `editor.js` turns the hidden `reasons_json`, `timeline_json` and `questions_json` inputs into editable lists and keeps the JSON updated.
+3. On POST, `LetterForm` validates the model fields and the three JSON lists (`clean_*_json`), saves the letter, then `save_lists()` replaces the related rows.
+4. Media uploads go separately to `/letters/<pk>/media/` with `fetch`.
 
 ## Authentication
 
-Django's built-in auth. Settings: `LOGIN_URL = "letter:login"`, `LOGIN_REDIRECT_URL = "letter:dashboard"`, `LOGOUT_REDIRECT_URL = "letter:login"`. `RegisterForm` extends `UserCreationForm` with a required, case-insensitively unique email. The login template is `registration/login.html`, so Django's `LoginView` can use it without extra configuration. Login is at `/login/`, and logout is a POST to `/logout/` (the header has a button for it). Owner checks happen in the views through `get_object_or_404(Letter, pk=pk, owner=request.user)`.
+Django's built-in auth with username and password (Lovable's email login, Google sign-in and password reset were not ported). Settings: `LOGIN_URL = "letter:login"`, `LOGIN_REDIRECT_URL = "letter:dashboard"`, `LOGOUT_REDIRECT_URL = "letter:login"`. `RegisterForm` adds a required, case-insensitively unique email. Logout is a POST from the header. Owner checks use `get_object_or_404(Letter, pk=pk, owner=request.user)`.
 
 ## Media upload rules (`upload_letter_media`)
 
@@ -83,4 +83,4 @@ Django's built-in auth. Settings: `LOGIN_URL = "letter:login"`, `LOGIN_REDIRECT_
 | AUDIO | .mp3 .wav .m4a .ogg | 20 MB |
 | VIDEO | .mp4 .webm .mov | 100 MB |
 
-The view checks only the file extension, not the actual content type.
+The view checks only the file extension and size, not the actual content.

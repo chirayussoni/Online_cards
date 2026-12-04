@@ -1,0 +1,42 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ page_title }}</title>
+  <meta name="description" content="Someone wrote you a letter.">
+  {% if is_preview %}<meta name="robots" content="noindex">{% endif %}
+
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💌</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,400;1,600&family=Great+Vibes&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="{% static 'letter/css/style.css' %}">
+  <link rel="stylesheet" href="{% static 'letter/css/journey.css' %}">
+</head>
+<body>
+  {% csrf_token %}
+  <canvas id="ambientCanvas"></canvas>
+
+  <main class="jr-wrap" id="journey" aria-live="polite">
+    <noscript>
+      <div class="jr-card">
+        <h1 class="jr-title">A letter for you</h1>
+        <p class="jr-sub">Please turn on JavaScript to open it.</p>
+      </div>
+    </noscript>
+  </main>
+
+  {% if is_preview %}
+    <div class="jr-preview-banner">
+      Draft preview: only you can see this page. Publish it from your
+      <a href="{% url 'letter:dashboard' %}">dashboard</a> to share the link.
+    </div>
+  {% endif %}
+
+  {{ config_dict|json_script:"journey-config" }}
+  <script src="{% static 'letter/js/journey.js' %}"></script>
+</body>
+</html>

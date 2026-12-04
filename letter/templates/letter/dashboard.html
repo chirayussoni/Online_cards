@@ -1,46 +1,79 @@
 {% extends "letter/base_app.html" %}
 
-{% block title %}My Letters{% endblock %}
+{% block title %}My letters — Online Cards{% endblock %}
 
 {% block content %}
-<div class="row" style="justify-content: space-between; margin-bottom: 1rem;">
-  <h1 style="margin: 0;">My Letters</h1>
+<div class="page-head">
+  <h1 class="page-title">My Letters</h1>
   <a class="btn" href="{% url 'letter:create_letter' %}">+ New Letter</a>
 </div>
 
-{% for letter in letters %}
-  <div class="card">
-    <h3 style="margin: 0 0 0.25rem;">For {{ letter.recipient_name }}</h3>
-    <p class="muted" style="margin: 0 0 0.75rem;">
-      {{ letter.get_letter_type_display }} · {{ letter.get_status_display }} · ♥ {{ letter.heart_count }}
-    </p>
+{% if letters %}
+  <div class="stack">
+    {% for letter in letters %}
+      <div class="card">
+        <h3 class="card-title">For {{ letter.recipient_name|default:"someone special" }}</h3>
+        <p class="muted" style="margin-top: 0.25rem;">
+          {{ letter.get_letter_type_display }} · {{ letter.get_status_display }} · ♥ {{ letter.heart_count }}
+        </p>
 
-    {% if letter.status == "PUBLISHED" %}
-      <p style="margin: 0 0 0.75rem;">
-        Share link: <code>{{ request.scheme }}://{{ request.get_host }}{{ letter.get_absolute_url }}</code>
-      </p>
-    {% endif %}
+        {% if letter.status == "PUBLISHED" %}
+          <div class="share-row">
+            <code>{{ request.scheme }}://{{ request.get_host }}{{ letter.get_absolute_url }}</code>
+            <button type="button" class="btn btn-ghost btn-sm" data-copy="{{ request.scheme }}://{{ request.get_host }}{{ letter.get_absolute_url }}">Copy</button>
+          </div>
+        {% endif %}
 
-    <div class="row">
-      <a class="btn btn-plain" href="{% url 'letter:edit_letter' letter.pk %}">Edit</a>
-      <a class="btn btn-plain" href="{{ letter.get_absolute_url }}" target="_blank" rel="noopener">
-        {% if letter.status == "PUBLISHED" %}View{% else %}Preview{% endif %}
-      </a>
-      <form class="inline-form" method="post" action="{% url 'letter:toggle_publish' letter.pk %}">
-        {% csrf_token %}
-        <button type="submit">{% if letter.status == "PUBLISHED" %}Unpublish{% else %}Publish{% endif %}</button>
-      </form>
-      <form class="inline-form" method="post" action="{% url 'letter:delete_letter' letter.pk %}"
-            onsubmit="return confirm('Delete this letter and all its files? This cannot be undone.');">
-        {% csrf_token %}
-        <button type="submit" class="btn-danger">Delete</button>
-      </form>
-    </div>
+        <div class="card-actions">
+          <a class="btn btn-outline btn-sm" href="{% url 'letter:edit_letter' letter.pk %}">Edit</a>
+          <a class="btn btn-outline btn-sm" href="{{ letter.get_absolute_url }}" target="_blank" rel="noopener">
+            {% if letter.status == "PUBLISHED" %}View{% else %}Preview{% endif %}
+          </a>
+          <form method="post" action="{% url 'letter:toggle_publish' letter.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-sm">{% if letter.status == "PUBLISHED" %}Unpublish{% else %}Publish{% endif %}</button>
+          </form>
+          <button type="button" class="btn btn-outline btn-sm btn-danger-text" data-delete-dialog="delete-{{ letter.pk }}">Delete</button>
+        </div>
+
+        <dialog class="confirm" id="delete-{{ letter.pk }}">
+          <h2>Delete this letter?</h2>
+          <p>This deletes the letter and all its files. This cannot be undone.</p>
+          <form method="post" action="{% url 'letter:delete_letter' letter.pk %}" class="row">
+            {% csrf_token %}
+            <button type="button" class="btn btn-outline" data-close-dialog>Cancel</button>
+            <button type="submit" class="btn btn-danger">Delete</button>
+          </form>
+        </dialog>
+      </div>
+    {% endfor %}
   </div>
-{% empty %}
+{% else %}
   <div class="card">
     <p>You haven't created any letters yet.</p>
-    <a class="btn" href="{% url 'letter:create_letter' %}">Write your first letter</a>
+    <a class="btn" style="margin-top: 0.75rem;" href="{% url 'letter:create_letter' %}">Write your first letter</a>
   </div>
-{% endfor %}
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.querySelectorAll("[data-copy]").forEach(button => {
+    button.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(button.dataset.copy);
+        button.textContent = "Copied!";
+      } catch (err) {
+        button.textContent = "Copy failed";
+      }
+      setTimeout(() => { button.textContent = "Copy"; }, 2000);
+    });
+  });
+  document.querySelectorAll("[data-delete-dialog]").forEach(button => {
+    button.addEventListener("click", () => document.getElementById(button.dataset.deleteDialog).showModal());
+  });
+  document.querySelectorAll("[data-close-dialog]").forEach(button => {
+    button.addEventListener("click", () => button.closest("dialog").close());
+  });
+</script>
 {% endblock %}

@@ -1,7 +1,9 @@
 ﻿from django.db import models
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.utils import timezone
 import datetime
 import uuid
+from pathlib import Path
 from django.conf import settings
 from django.urls import reverse
 
@@ -239,6 +241,20 @@ class Letter(models.Model):
     # Individual interaction counter
     heart_count = models.PositiveIntegerField(default=0)
 
+    # Receiver journey: welcome card, heart challenge and final screen
+    welcome_heading = models.CharField(max_length=300, blank=True)
+    welcome_intro = models.TextField(blank=True)
+    heart_target = models.PositiveSmallIntegerField(
+        default=12,
+        validators=[MinValueValidator(1), MaxValueValidator(100)]
+    )
+    final_heading = models.CharField(
+        max_length=300,
+        blank=True,
+        default="You Are My Forever"
+    )
+    final_message = models.TextField(blank=True)
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     published_at = models.DateTimeField(
@@ -319,6 +335,10 @@ class LetterMedia(models.Model):
     def __str__(self):
         return f"{self.letter} - {self.media_type}"
 
+    @property
+    def filename(self):
+        return Path(self.file.name).name
+
 class LetterReason(models.Model):
 
     letter = models.ForeignKey(
@@ -329,7 +349,7 @@ class LetterReason(models.Model):
 
     icon = models.CharField(max_length=20, default="✨")
     title = models.CharField(max_length=255)
-    description = models.TextField()
+    description = models.TextField(blank=True)
 
     order = models.PositiveIntegerField(default=0)
 
@@ -338,3 +358,51 @@ class LetterReason(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class LetterTimelineEvent(models.Model):
+    """One moment in the "Our Story" step of the receiver journey."""
+
+    letter = models.ForeignKey(
+        Letter,
+        on_delete=models.CASCADE,
+        related_name="timeline"
+    )
+
+    icon = models.CharField(max_length=20, default="💞")
+    date_label = models.CharField(max_length=100, blank=True)
+    title = models.CharField(max_length=255)
+    description = models.TextField(blank=True)
+
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["order", "id"]
+
+    def __str__(self):
+        return self.title
+
+
+class LetterQuestion(models.Model):
+    """A question in the Q&A step. With is_quiz, correct_index marks the right option."""
+
+    letter = models.ForeignKey(
+        Letter,
+        on_delete=models.CASCADE,
+        related_name="questions"
+    )
+
+    question = models.CharField(max_length=500)
+    options = models.JSONField(default=list, blank=True)
+    is_quiz = models.BooleanField(default=False)
+    correct_index = models.PositiveSmallIntegerField(null=True, blank=True)
+    correct_feedback = models.CharField(max_length=300, blank=True)
+    wrong_feedback = models.CharField(max_length=300, blank=True)
+
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["order", "id"]
+
+    def __str__(self):
+        return self.question

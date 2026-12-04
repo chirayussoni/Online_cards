@@ -119,3 +119,64 @@ def ensure_seed_data():
 
     HeartClickCount.get_solo()
     return config
+
+
+# Sample letter shown at /demo/ (Lovable's demo, built from the original seeded letter).
+DEMO_LETTER = {
+    "letterType": "LOVE",
+    "recipientName": "Sarah",
+    "senderName": "Alex",
+    "anniversaryDate": "2023-02-14",
+    "siteTitle": "A Love Letter for You ♥",
+    "letter": {
+        "title": "To the Love of My Life",
+        "date": "Today and Everyday",
+        "salutation": "My Dearest Darling,",
+        "bodyParagraphs": [
+            "From the very first moment our worlds intertwined, you introduced a quiet, luminous magic into my everyday life. "
+            "Before you, days passed in simple rhythms; with you, every sunrise carries the promise of laughter, and every quiet evening feels like coming home.",
+            "I adore the way your eyes crinkle when you genuinely laugh, the effortless comfort of our shared silences, and the way your hand fits so naturally into mine. "
+            "You inspire me to be kinder, to dream larger, and to cherish the gentle, fleeting wonders of this world.",
+            "No matter where the winding currents of life guide us, please know this certainty: my heart has found its anchor in you. "
+            "Thank you for your warmth, your boundless patience, and for loving me just as I am.",
+        ],
+        "closing": "With all my love and devotion,",
+        "signature": "Forever Yours",
+    },
+    "memories": [],
+    "memoriesTitle": "Our Memories",
+    "music": {"title": "Our Favorite Melody", "artist": "Acoustic Serenade", "url": ""},
+    "reasons": [
+        {"icon": r["icon"], "title": r["title"], "description": r["description"]}
+        for r in DEFAULT_REASONS
+    ],
+    "welcomeHeading": "Hello, Sarah",
+    "welcomeIntro": "I made something special, just for you. Take a deep breath, turn the sound on, and let's go on a little journey together.",
+    "heartTarget": 12,
+    "timeline": [
+        {"icon": "☕", "dateLabel": "June 2023", "title": "We Met", "description": "At that little coffee shop on Main Street."},
+        {"icon": "🌙", "dateLabel": "August 2023", "title": "Our First Date", "description": "Dinner, a long walk, and a goodnight I didn't want to end."},
+        {"icon": "🌅", "dateLabel": "February 2024", "title": "Our First Trip", "description": "Sunsets by the water and too many photos."},
+        {"icon": "💞", "dateLabel": "Today", "title": "Still Falling", "description": "Every day with you is my favorite chapter."},
+    ],
+    "questions": [
+        {
+            "question": "What do I love doing most with you?",
+            "options": ["Watching movies", "Traveling", "Cooking", "All of the above"],
+            "isQuiz": True,
+            "correctIndex": 3,
+            "correctFeedback": "Exactly! Everything is better with you.",
+            "wrongFeedback": "Close... but it's all of them!",
+        },
+        {
+            "question": "Where should our next trip be?",
+            "options": ["Beach", "Mountains", "A big city", "Anywhere with you"],
+            "isQuiz": False,
+            "correctIndex": None,
+            "correctFeedback": "",
+            "wrongFeedback": "",
+        },
+    ],
+    "finalHeading": "You Are My Forever",
+    "finalMessage": "Thank you for every smile, every laugh and every moment. I love you more than words can say.",
+}

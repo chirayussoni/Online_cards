@@ -1,3 +1,4 @@
+import json
 import shutil
 import tempfile
 
@@ -6,7 +7,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from .models import HeartClickCount, Letter, LetterMedia, LetterReason
+from .models import Letter, LetterMedia, LetterQuestion, LetterReason, LetterTimelineEvent
 
 TEMP_MEDIA_ROOT = tempfile.mkdtemp()
 
@@ -22,18 +23,31 @@ def make_letter(owner, **kwargs):
     return Letter.objects.create(owner=owner, **defaults)
 
 
-class LegacyPageTests(TestCase):
-    def test_index_renders_with_config_and_script(self):
+LETTER_POST = {
+    "letter_type": "LOVE",
+    "sender_name": "Sam",
+    "recipient_name": "Alex",
+    "site_title": "For you",
+    "letter_title": "Dear Alex",
+    "body_paragraphs": "Hello there.",
+    "heart_target": "12",
+    "final_heading": "You Are My Forever",
+}
+
+
+class PublicPageTests(TestCase):
+    def test_landing_page(self):
         response = self.client.get(reverse("letter:index"))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'id="love-letter-config"')
-        self.assertContains(response, "letter/js/script.js")
+        self.assertContains(response, "never forget")
+        self.assertContains(response, reverse("letter:demo"))
 
-    def test_global_heart_click_increments(self):
-        self.client.post(reverse("letter:api_heart_click"))
-        response = self.client.post(reverse("letter:api_heart_click"))
-        self.assertEqual(response.json()["count"], 2)
-        self.assertEqual(HeartClickCount.get_solo().count, 2)
+    def test_demo_renders_journey(self):
+        response = self.client.get(reverse("letter:demo"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="journey-config"')
+        self.assertContains(response, "letter/js/journey.js")
+        self.assertNotIn("heartUrl", response.context["config_dict"])
 
 
 class AuthTests(TestCase):
@@ -66,33 +80,68 @@ class LetterFlowTests(TestCase):
         self.other = User.objects.create_user("other", password="pw")
         self.client.login(username="owner", password="pw")
 
-    def test_create_letter_with_reasons(self):
+    def test_create_letter_with_lists(self):
         response = self.client.post(reverse("letter:create_letter"), {
-            "letter_type": "LOVE",
-            "sender_name": "Sam",
-            "recipient_name": "Alex",
-            "site_title": "For you",
-            "hero_headline": "Hi",
-            "letter_title": "Dear Alex",
-            "body_paragraphs": "Hello there.",
-            "reasons-TOTAL_FORMS": "1",
-            "reasons-INITIAL_FORMS": "0",
-            "reasons-MIN_NUM_FORMS": "0",
-            "reasons-MAX_NUM_FORMS": "1000",
-            "reasons-0-icon": "✨",
-            "reasons-0-title": "Your laugh",
-            "reasons-0-description": "It lights up rooms.",
-            "reasons-0-order": "0",
+            **LETTER_POST,
+            "welcome_heading": "Hi love",
+            "reasons_json": json.dumps([
+                {"icon": "✨", "title": "Your laugh", "description": "It lights up rooms."},
+                {"icon": "", "title": "   ", "description": "dropped: no title"},
+            ]),
+            "timeline_json": json.dumps([
+                {"icon": "☕", "date_label": "June 2023", "title": "We met", "description": ""},
+            ]),
+            "questions_json": json.dumps([
+                {"question": "Best trip?", "options": ["Beach", " ", "Hills"], "is_quiz": True,
+                 "correct_index": 1, "correct_feedback": "Yes!", "wrong_feedback": "Nope"},
+                {"question": "Favourite food?", "options": ["Pizza", "Pasta"], "is_quiz": False,
+                 "correct_index": 0, "correct_feedback": "Yum", "wrong_feedback": "ignored"},
+                {"question": "No answers", "options": []},
+            ]),
         })
         letter = Letter.objects.get()
         self.assertRedirects(response, reverse("letter:edit_letter", args=[letter.pk]))
         self.assertEqual(letter.owner, self.user)
         self.assertEqual(letter.status, "DRAFT")
-        self.assertEqual(LetterReason.objects.get().title, "Your laugh")
+        self.assertEqual(letter.welcome_heading, "Hi love")
+        self.assertEqual([r.title for r in LetterReason.objects.all()], ["Your laugh"])
+        self.assertEqual(LetterTimelineEvent.objects.get().date_label, "June 2023")
+
+        quiz, opinion = LetterQuestion.objects.all()
+        self.assertEqual(quiz.options, ["Beach", "Hills"])
+        self.assertEqual(quiz.correct_index, 1)
+        self.assertEqual(opinion.correct_index, None)
+        self.assertEqual(opinion.wrong_feedback, "")
+
+    def test_edit_replaces_lists(self):
+        letter = make_letter(self.user)
+        LetterReason.objects.create(letter=letter, title="Old reason")
+        self.client.post(reverse("letter:edit_letter", args=[letter.pk]), {
+            **LETTER_POST,
+            "reasons_json": json.dumps([{"icon": "🌟", "title": "New reason", "description": ""}]),
+        })
+        self.assertEqual([r.title for r in letter.reasons.all()], ["New reason"])
+
+    def test_edit_page_shows_existing_lists(self):
+        letter = make_letter(self.user)
+        LetterTimelineEvent.objects.create(letter=letter, title="We met")
+        response = self.client.get(reverse("letter:edit_letter", args=[letter.pk]))
+        self.assertEqual(json.loads(response.context["form"]["timeline_json"].value())[0]["title"], "We met")
+
+    def test_invalid_list_json_is_rejected(self):
+        response = self.client.post(reverse("letter:create_letter"), {**LETTER_POST, "reasons_json": "{not json"})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Letter.objects.exists())
+
+    def test_heart_target_must_be_between_1_and_100(self):
+        response = self.client.post(reverse("letter:create_letter"), {**LETTER_POST, "heart_target": "500"})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Letter.objects.exists())
 
     def test_create_page_shows_grouped_sections(self):
         response = self.client.get(reverse("letter:create_letter"))
-        for heading in ["Who is it for?", "Top of the page", "The letter", "Music &amp; video labels"]:
+        for heading in ["Who is it for?", "Welcome card", "The letter", "Heart challenge &amp; final surprise",
+                        "Music &amp; memories", "Reasons (flip cards)", "Our story (timeline)", "Questions &amp; answers"]:
             self.assertContains(response, heading)
         self.assertContains(response, 'id="field-anniversary_date"')
 
@@ -133,8 +182,29 @@ class PublicLetterTests(TestCase):
         letter = make_letter(self.user, status="PUBLISHED")
         response = self.client.get(letter.get_absolute_url())
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'id="love-letter-config"')
+        self.assertContains(response, 'id="journey-config"')
         self.assertNotContains(response, "Draft preview")
+        self.assertEqual(response.context["config_dict"]["heartUrl"], reverse("letter:heart_click", args=[letter.slug]))
+
+    def test_journey_config_includes_lists_and_journey_text(self):
+        letter = make_letter(self.user, status="PUBLISHED", welcome_heading="Hey you", heart_target=7)
+        LetterTimelineEvent.objects.create(letter=letter, title="We met", date_label="2023")
+        LetterQuestion.objects.create(letter=letter, question="Q?", options=["A", "B"], is_quiz=True, correct_index=1)
+        config = self.client.get(letter.get_absolute_url()).context["config_dict"]
+        self.assertEqual(config["welcomeHeading"], "Hey you")
+        self.assertEqual(config["heartTarget"], 7)
+        self.assertEqual(config["timeline"][0]["dateLabel"], "2023")
+        self.assertEqual(config["questions"][0]["correctIndex"], 1)
+
+    @override_settings(MEDIA_ROOT=TEMP_MEDIA_ROOT)
+    def test_journey_config_lists_all_photos_and_videos_as_memories(self):
+        letter = make_letter(self.user, status="PUBLISHED", video_title="Us")
+        for media_type, name in [("PHOTO", "a.jpg"), ("VIDEO", "b.mp4"), ("AUDIO", "c.mp3"), ("VIDEO", "d.mp4")]:
+            LetterMedia.objects.create(letter=letter, media_type=media_type, file=SimpleUploadedFile(name, b"x"))
+        config = self.client.get(letter.get_absolute_url()).context["config_dict"]
+        self.assertEqual([m["type"] for m in config["memories"]], ["photo", "video", "video"])
+        self.assertEqual(config["memoriesTitle"], "Us")
+        self.assertTrue(config["music"]["url"].endswith(".mp3"))
 
     def test_draft_hidden_from_public_but_previewable_by_owner(self):
         letter = make_letter(self.user)
@@ -144,6 +214,8 @@ class PublicLetterTests(TestCase):
         response = self.client.get(letter.get_absolute_url())
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Draft preview")
+        # Previews don't count hearts
+        self.assertNotIn("heartUrl", response.context["config_dict"])
 
     def test_script_in_letter_text_is_escaped_in_json(self):
         letter = make_letter(self.user, status="PUBLISHED", letter_title="</script><script>alert(1)</script>")

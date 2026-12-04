@@ -8,18 +8,11 @@ from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_POST
 
-from .forms import LetterForm, LetterReasonFormSet, MediaUploadForm, RegisterForm
-from .models import (
-    HeartClickCount,
-    Letter,
-    LetterMedia,
-    Photo,
-    ReasonWhyILoveYou,
-)
-from .seed_data import HEART_MILESTONES, ensure_seed_data, get_milestone_message
+from .forms import LetterForm, MediaUploadForm, RegisterForm
+from .models import Letter, LetterMedia
+from .seed_data import DEMO_LETTER, get_milestone_message
 
 ALLOWED_EXTENSIONS = {
     "PHOTO": {".jpg", ".jpeg", ".png", ".webp"},
@@ -33,75 +26,94 @@ MAX_UPLOAD_SIZES = {
     "VIDEO": 100 * 1024 * 1024,
 }
 
+LANDING_FEATURES = [
+    {"icon": "💌", "title": "An envelope to open", "text": "Your words unfold from a wax-sealed envelope."},
+    {"icon": "💗", "title": "A little journey", "text": "Welcome, a playful question, your letter, then the surprises."},
+    {"icon": "📷", "title": "A memories collage", "text": "Your photos and videos, scattered like polaroids, with your song playing."},
+    {"icon": "⏳", "title": "A live counter", "text": "Days together, or a countdown to the big day."},
+    {"icon": "💖", "title": "Hearts and a quiz", "text": "They fill your heart with taps and answer your questions."},
+    {"icon": "🔗", "title": "One private link", "text": "Publish when ready. Unpublish any time."},
+]
 
-# ---------------------------------------------------------------------------
-# Legacy single-letter site
-# ---------------------------------------------------------------------------
 
-@ensure_csrf_cookie
-def index(request):
-    config = ensure_seed_data()
-    photos = Photo.objects.all().order_by("order", "id")
-    reasons = ReasonWhyILoveYou.objects.all().order_by("order", "id")
-    heart = HeartClickCount.get_solo()
+def build_journey_config(letter):
+    """Everything the receiver journey (static/letter/js/journey.js) needs, as plain data."""
+    media = list(letter.media.all())
+    audio = next((m for m in media if m.media_type == "AUDIO"), None)
 
-    config_dict = {
-        "recipientName": config.recipient_name,
-        "senderName": config.sender_name,
-        "anniversaryDate": config.anniversary_date.strftime("%Y-%m-%dT%H:%M:%S"),
-        "siteTitle": config.site_title,
-        "heroHeadline": config.hero_headline,
-        "heartUrl": reverse("letter:api_heart_click"),
-        "heroTagline": config.hero_tagline,
+    return {
+        "letterType": letter.letter_type,
+        "recipientName": letter.recipient_name,
+        "senderName": letter.sender_name,
+        "anniversaryDate": str(letter.anniversary_date or ""),
+        "siteTitle": letter.site_title,
         "letter": {
-            "title": config.letter_title,
-            "date": config.letter_date,
-            "salutation": config.salutation,
-            "bodyParagraphs": config.get_paragraphs(),
-            "closing": config.closing,
-            "signature": config.signature
+            "title": letter.letter_title,
+            "date": letter.letter_date,
+            "salutation": letter.salutation,
+            "bodyParagraphs": letter.get_paragraphs(),
+            "closing": letter.closing,
+            "signature": letter.signature,
         },
-        "photos": [
-            {"url": p.get_url(), "caption": p.caption, "date": p.date}
-            for p in photos
+        # Every photo and video, in upload order, for the Memories collage
+        "memories": [
+            {
+                "type": "video" if m.media_type == "VIDEO" else "photo",
+                "url": m.file.url,
+                "caption": m.caption,
+                "date": m.date,
+            }
+            for m in media if m.media_type in ("PHOTO", "VIDEO")
         ],
+        "memoriesTitle": letter.video_title,
         "music": {
-            "title": config.music_title,
-            "artist": config.music_artist,
-            "url": config.get_music_src()
+            "title": letter.music_title,
+            "artist": letter.music_artist,
+            "url": audio.file.url if audio else "",
         },
-        "video": {
-            "title": config.video_title,
-            "url": config.get_video_src()
-        },
-        "reasonsWhyILoveYou": [
+        "reasons": [
             {"icon": r.icon, "title": r.title, "description": r.description}
-            for r in reasons
+            for r in letter.reasons.all()
         ],
-        "heartMilestones": HEART_MILESTONES,
-        "currentHeartCount": heart.count
+        "welcomeHeading": letter.welcome_heading,
+        "welcomeIntro": letter.welcome_intro,
+        "heartTarget": letter.heart_target,
+        "timeline": [
+            {"icon": t.icon, "dateLabel": t.date_label, "title": t.title, "description": t.description}
+            for t in letter.timeline.all()
+        ],
+        "questions": [
+            {
+                "question": q.question,
+                "options": q.options,
+                "isQuiz": q.is_quiz,
+                "correctIndex": q.correct_index,
+                "correctFeedback": q.correct_feedback,
+                "wrongFeedback": q.wrong_feedback,
+            }
+            for q in letter.questions.all()
+        ],
+        "finalHeading": letter.final_heading,
+        "finalMessage": letter.final_message,
     }
 
-    return render(request, "letter/index.html", {"config_dict": config_dict})
-
-
-def api_heart_click(request):
-    """API endpoint to record or fetch heart button clicks."""
-    heart = HeartClickCount.get_solo()
-    if request.method == "POST":
-        HeartClickCount.objects.filter(pk=heart.pk).update(count=F("count") + 1)
-        heart.refresh_from_db()
-
-    return JsonResponse({
-        "status": "ok",
-        "count": heart.count,
-        "milestone": get_milestone_message(heart.count)
-    })
-
 
 # ---------------------------------------------------------------------------
-# Multi-user letters
+# Public pages
 # ---------------------------------------------------------------------------
+
+def index(request):
+    return render(request, "letter/landing.html", {"features": LANDING_FEATURES})
+
+
+def demo(request):
+    """A sample letter so visitors can try the journey. Hearts are counted only in the browser."""
+    return render(
+        request,
+        "letter/journey.html",
+        {"config_dict": DEMO_LETTER, "page_title": DEMO_LETTER["siteTitle"]}
+    )
+
 
 def public_letter(request, slug):
     letter = get_object_or_404(Letter, slug=slug)
@@ -111,52 +123,20 @@ def public_letter(request, slug):
     if letter.status != "PUBLISHED" and not is_owner:
         raise Http404("Letter not found.")
 
-    photos = letter.media.filter(media_type="PHOTO")
-    audio = letter.media.filter(media_type="AUDIO").first()
-    video = letter.media.filter(media_type="VIDEO").first()
-
-    config_dict = {
-        "letterType": letter.letter_type,
-        "recipientName": letter.recipient_name,
-        "senderName": letter.sender_name,
-        "anniversaryDate": str(letter.anniversary_date or ""),
-        "siteTitle": letter.site_title,
-        "heroHeadline": letter.hero_headline,
-        "heroTagline": letter.hero_tagline,
-        "letter": {
-            "title": letter.letter_title,
-            "date": letter.letter_date,
-            "salutation": letter.salutation,
-            "bodyParagraphs": letter.get_paragraphs(),
-            "closing": letter.closing,
-            "signature": letter.signature,
-        },
-        "photos": [
-            {"url": photo.file.url, "caption": photo.caption, "date": photo.date}
-            for photo in photos
-        ],
-        "music": {
-            "title": letter.music_title,
-            "artist": letter.music_artist,
-            "url": audio.file.url if audio and audio.file else "",
-        },
-        "video": {
-            "title": letter.video_title,
-            "url": video.file.url if video and video.file else "",
-        },
-        "reasonsWhyILoveYou": [
-            {"icon": r.icon, "title": r.title, "description": r.description}
-            for r in letter.reasons.all()
-        ],
-        "heartMilestones": HEART_MILESTONES,
-        "currentHeartCount": letter.heart_count,
-        "heartUrl": reverse("letter:heart_click", kwargs={"slug": letter.slug}),
-    }
+    config_dict = build_journey_config(letter)
+    is_preview = letter.status != "PUBLISHED"
+    if not is_preview:
+        config_dict["heartUrl"] = reverse("letter:heart_click", kwargs={"slug": letter.slug})
 
     return render(
         request,
-        "letter/public_letter.html",
-        {"config_dict": config_dict, "letter": letter, "is_preview": letter.status != "PUBLISHED"}
+        "letter/journey.html",
+        {
+            "config_dict": config_dict,
+            "letter": letter,
+            "is_preview": is_preview,
+            "page_title": letter.site_title or "A letter for you ♥",
+        }
     )
 
 
@@ -172,6 +152,10 @@ def heart_click(request, slug):
         "milestone": get_milestone_message(letter.heart_count)
     })
 
+
+# ---------------------------------------------------------------------------
+# Accounts and letter management
+# ---------------------------------------------------------------------------
 
 def register_view(request):
     if request.user.is_authenticated:
@@ -199,28 +183,20 @@ def dashboard(request):
 def create_letter(request):
     if request.method == "POST":
         form = LetterForm(request.POST)
-        formset = LetterReasonFormSet(request.POST, prefix="reasons")
 
-        if form.is_valid() and formset.is_valid():
+        if form.is_valid():
             letter = form.save(commit=False)
             letter.owner = request.user
             letter.status = "DRAFT"
             letter.save()
-
-            formset.instance = letter
-            formset.save()
+            form.save_lists(letter)
 
             messages.success(request, "Your letter has been created! Add photos, music and video below.")
             return redirect("letter:edit_letter", pk=letter.pk)
     else:
         form = LetterForm()
-        formset = LetterReasonFormSet(prefix="reasons")
 
-    return render(
-        request,
-        "letter/create_letter.html",
-        {"form": form, "formset": formset}
-    )
+    return render(request, "letter/create_letter.html", {"form": form})
 
 
 @login_required
@@ -229,23 +205,20 @@ def edit_letter(request, pk):
 
     if request.method == "POST":
         form = LetterForm(request.POST, instance=letter)
-        formset = LetterReasonFormSet(request.POST, instance=letter, prefix="reasons")
 
-        if form.is_valid() and formset.is_valid():
+        if form.is_valid():
             form.save()
-            formset.save()
+            form.save_lists(letter)
             messages.success(request, "Letter updated successfully.")
             return redirect("letter:edit_letter", pk=letter.pk)
     else:
         form = LetterForm(instance=letter)
-        formset = LetterReasonFormSet(instance=letter, prefix="reasons")
 
     return render(
         request,
         "letter/create_letter.html",
         {
             "form": form,
-            "formset": formset,
             "letter": letter,
             "media_items": letter.media.all(),
             "media_form": MediaUploadForm(),
